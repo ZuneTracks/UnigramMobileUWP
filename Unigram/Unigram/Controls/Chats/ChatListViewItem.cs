@@ -38,6 +38,12 @@ namespace Unigram.Controls.Chats
 
         private bool _forward;
         private bool _reply;
+        private string _replyReason;
+
+        private float _peakLeft;
+        private float _peakRight;
+
+        private static int _redirectDiagnosticBudget = 10;
 
         private ListViewItemPresenter _presenter;
 
@@ -165,13 +171,20 @@ namespace Unigram.Controls.Chats
         {
             if (e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Touch || e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Pen)
             {
+                if (_interactionSource == null)
+                {
+                    WriteRedirectDiagnostic("result=no_source");
+                    return;
+                }
+
                 try
                 {
                     _interactionSource.TryRedirectForManipulation(e.GetCurrentPoint(this));
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // Ignoring the failed redirect to prevent app crashing
+                    WriteRedirectDiagnostic($"result=failed;hresult=0x{ex.HResult:X8}");
                 }
             }
         }
@@ -193,7 +206,7 @@ namespace Unigram.Controls.Chats
 
         public void PrepareForItemOverride(MessageViewModel message)
         {
-            _reply = CanReply();
+            _reply = CanReply(out _replyReason);
             _forward = CanForward();
 
             if (_tracker != null)
@@ -215,12 +228,13 @@ namespace Unigram.Controls.Chats
             }
         }
 
-        private bool CanReply()
+        private bool CanReply(out string reason)
         {
             if (ContentTemplateRoot is FrameworkElement element && element.Tag is MessageViewModel message)
             {
                 if (message.IsService())
                 {
+                    reason = "service";
                     return false;
                 }
 
@@ -230,21 +244,26 @@ namespace Unigram.Controls.Chats
                     var supergroup = _parent.ViewModel.ProtoService.GetSupergroup(supergroupType.SupergroupId);
                     if (supergroup.IsChannel)
                     {
+                        reason = "channel_admin";
                         return supergroup.Status is ChatMemberStatusCreator || supergroup.Status is ChatMemberStatusAdministrator;
                     }
                     else if (supergroup.Status is ChatMemberStatusRestricted restricted)
                     {
+                        reason = "restricted";
                         return restricted.Permissions.GetCanSendMessages();
                     }
                 }
                 else
                 {
+                    reason = "chat_permissions";
                     return chat.Permissions.GetCanSendMessages();
                 }
 
+                reason = "member";
                 return true;
             }
 
+            reason = "no_message";
             return false;
         }
 
@@ -288,6 +307,9 @@ namespace Unigram.Controls.Chats
 
         public void ValuesChanged(InteractionTracker sender, InteractionTrackerValuesChangedArgs args)
         {
+            _peakLeft = Math.Max(_peakLeft, _tracker.Position.X);
+            _peakRight = Math.Min(_peakRight, _tracker.Position.X);
+
             if (_indicator == null && (_tracker.Position.X > 0.0001f || _tracker.Position.X < -0.0001f))
             {
                 _indicator = CreateIndicator();
@@ -367,15 +389,94 @@ namespace Unigram.Controls.Chats
                 var position = _tracker.Position.X;
                 var velocity = args.PositionVelocityInPixelsPerSecond.X;
 
+                var result = "none";
                 if (_reply && (position >= SwipeTrigger || (position >= SwipeFlickDistance && velocity >= SwipeFlickVelocity)))
                 {
+                    result = "reply";
                     _parent.ViewModel.MessageReplyCommand.Execute(message);
                 }
                 else if (_forward && (position <= -SwipeTrigger || (position <= -SwipeFlickDistance && velocity <= -SwipeFlickVelocity)))
                 {
+                    result = "forward";
                     _parent.ViewModel.MessageForwardCommand.Execute(message);
                 }
+
+                WriteSwipeDiagnostic(message, position, velocity, result);
             }
+        }
+
+        // Privacy-safe: flags, rounded distances and type names only; no IDs or content.
+        private void WriteSwipeDiagnostic(MessageViewModel message, float position, float velocity, string result)
+        {
+            try
+            {
+                var replyNow = CanReply(out string replyNowReason);
+                var propReply = _tracker.Properties.TryGetBoolean("CanReply", out bool value) == CompositionGetValueStatus.Succeeded ? (value ? "1" : "0") : "missing";
+
+                var details = $"result={result};dir={(_peakLeft >= -_peakRight ? "left" : "right")}"
+                    + $";peak_left={(int)_peakLeft};peak_right={(int)_peakRight};pos={(int)position};vel={(int)velocity}"
+                    + $";max={(int)_tracker.MaxPosition.X};min={(int)_tracker.MinPosition.X}"
+                    + $";can_reply={(_reply ? 1 : 0)};reply_reason={_replyReason};reply_now={(replyNow ? 1 : 0)};reply_now_reason={replyNowReason};prop_reply={propReply}"
+                    + $";can_forward={(_forward ? 1 : 0)};out={(message.IsOutgoing ? 1 : 0)};content={message.Content?.GetType().Name ?? "none"}"
+                    + $";{DescribeChat(message)}";
+
+                Logs.PushDiagnostics.Write("chat.swipe", details);
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("chat.swipe.failed", ex);
+            }
+            finally
+            {
+                _peakLeft = 0;
+                _peakRight = 0;
+            }
+        }
+
+        private string DescribeChat(MessageViewModel message)
+        {
+            var chat = message.GetChat();
+            if (chat == null)
+            {
+                return "chat=none";
+            }
+
+            switch (chat.Type)
+            {
+                case ChatTypePrivate _:
+                    return "chat=private";
+                case ChatTypeSecret _:
+                    return "chat=secret";
+                case ChatTypeBasicGroup _:
+                    return $"chat=basic;perm_send={(chat.Permissions?.GetCanSendMessages() == true ? 1 : 0)}";
+                case ChatTypeSupergroup supergroupType:
+                    var supergroup = _parent.ViewModel.ProtoService.GetSupergroup(supergroupType.SupergroupId);
+                    if (supergroup == null)
+                    {
+                        return "chat=supergroup;status=unknown";
+                    }
+
+                    var kind = supergroup.IsChannel ? "channel" : "supergroup";
+                    var status = supergroup.Status?.GetType().Name.Replace("ChatMemberStatus", string.Empty) ?? "none";
+#if MODERN_TDLIB
+                    return $"chat={kind};status={status};forum={(supergroup.IsForum ? 1 : 0)};perm_send={(chat.Permissions?.GetCanSendMessages() == true ? 1 : 0)}";
+#else
+                    return $"chat={kind};status={status};perm_send={(chat.Permissions?.GetCanSendMessages() == true ? 1 : 0)}";
+#endif
+                default:
+                    return "chat=other";
+            }
+        }
+
+        private static void WriteRedirectDiagnostic(string details)
+        {
+            if (_redirectDiagnosticBudget <= 0)
+            {
+                return;
+            }
+
+            _redirectDiagnosticBudget--;
+            Logs.PushDiagnostics.Write("chat.swipe.redirect", details);
         }
 
         public void CustomAnimationStateEntered(InteractionTracker sender, InteractionTrackerCustomAnimationStateEnteredArgs args)
