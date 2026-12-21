@@ -1536,6 +1536,82 @@ namespace Unigram.Views
             await TextField.SendAsync();
         }
 
+        private const double HeaderSwipeDistance = 96;
+        private const double HeaderSwipeFlickDistance = 32;
+        private const double HeaderSwipeFlickVelocity = 0.6;
+
+        private bool _headerSwipeTouch;
+        private Storyboard _headerSwipeReset;
+
+        private void Header_ManipulationStarting(object sender, ManipulationStartingRoutedEventArgs e)
+        {
+            _headerSwipeTouch = false;
+            _headerSwipeReset?.Stop();
+            _headerSwipeReset = null;
+        }
+
+        private void Header_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+        {
+            if (e.PointerDeviceType != PointerDeviceType.Touch)
+            {
+                e.Complete();
+                return;
+            }
+
+            _headerSwipeTouch = true;
+            HeaderSwipeTranslate.X = Math.Max(0, e.Cumulative.Translation.X);
+        }
+
+        private void Header_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+        {
+            var distance = e.Cumulative.Translation.X;
+            var velocity = e.Velocities.Linear.X;
+
+            if (!_headerSwipeTouch)
+            {
+                HeaderSwipeTranslate.X = 0;
+                return;
+            }
+
+            _headerSwipeTouch = false;
+
+            var close = distance >= HeaderSwipeDistance || (distance >= HeaderSwipeFlickDistance && velocity >= HeaderSwipeFlickVelocity);
+            Logs.PushDiagnostics.Write("chat.header.swipe", $"result={(close ? "back" : "cancel")};dx={(int)distance};v={(int)(velocity * 1000)}");
+
+            if (close)
+            {
+                HeaderSwipeTranslate.X = 0;
+                BootStrapper.Current.RaiseBackRequested();
+            }
+            else
+            {
+                var animation = new DoubleAnimation
+                {
+                    To = 0,
+                    Duration = TimeSpan.FromMilliseconds(150),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
+                Storyboard.SetTarget(animation, HeaderSwipeTranslate);
+                Storyboard.SetTargetProperty(animation, "X");
+
+                var storyboard = new Storyboard();
+                storyboard.Children.Add(animation);
+                storyboard.Completed += (s, args) =>
+                {
+                    if (_headerSwipeReset == storyboard)
+                    {
+                        storyboard.Stop();
+                        HeaderSwipeTranslate.X = 0;
+                        _headerSwipeReset = null;
+                    }
+                };
+
+                _headerSwipeReset = storyboard;
+                storyboard.Begin();
+            }
+        }
+
         private void Profile_Click(object sender, RoutedEventArgs e)
         {
             var chat = ViewModel.Chat;

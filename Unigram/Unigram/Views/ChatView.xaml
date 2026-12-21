@@ -326,8 +326,16 @@
     </UserControl.Resources>
 
     <local:HostedPage.Header>
-        <controls:ContentPageHeader x:Name="Header" Canvas.ZIndex="1">
+        <controls:ContentPageHeader x:Name="Header"
+                                    Canvas.ZIndex="1"
+                                    ManipulationMode="TranslateX"
+                                    ManipulationStarting="Header_ManipulationStarting"
+                                    ManipulationDelta="Header_ManipulationDelta"
+                                    ManipulationCompleted="Header_ManipulationCompleted">
             <Grid Margin="12,0,0,0">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="HeaderSwipeTranslate"/>
+                </Grid.RenderTransform>
                 <Grid x:Name="InfoPanel">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>

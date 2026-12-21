@@ -43,6 +43,13 @@ namespace Unigram.Controls.Chats
         private float _peakLeft;
         private float _peakRight;
 
+        private bool _pressKeyboard;
+        private bool _pressReplyPending;
+        private string _pressFocus = "none";
+        private bool _interacted;
+        private double _interactListHeight;
+        private double _interactItemTop;
+
         private static int _redirectDiagnosticBudget = 10;
 
         private ListViewItemPresenter _presenter;
@@ -171,6 +178,8 @@ namespace Unigram.Controls.Chats
         {
             if (e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Touch || e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Pen)
             {
+                CapturePressState();
+
                 if (_interactionSource == null)
                 {
                     WriteRedirectDiagnostic("result=no_source");
@@ -418,6 +427,8 @@ namespace Unigram.Controls.Chats
                     + $";max={(int)_tracker.MaxPosition.X};min={(int)_tracker.MinPosition.X}"
                     + $";can_reply={(_reply ? 1 : 0)};reply_reason={_replyReason};reply_now={(replyNow ? 1 : 0)};reply_now_reason={replyNowReason};prop_reply={propReply}"
                     + $";can_forward={(_forward ? 1 : 0)};out={(message.IsOutgoing ? 1 : 0)};content={message.Content?.GetType().Name ?? "none"}"
+                    + $";kb_press={(_pressKeyboard ? 1 : 0)};kb_now={(InputPane.GetForCurrentView().OccludedRect.Height > 0 ? 1 : 0)};reply_pending={(_pressReplyPending ? 1 : 0)};focus={_pressFocus}"
+                    + $";interacted={(_interacted ? 1 : 0)};list_dh={(_interacted ? (int)(_parent.ActualHeight - _interactListHeight) : 0)};item_dy={(_interacted ? FormatDelta(GetItemTop() - _interactItemTop) : "0")}"
                     + $";{DescribeChat(message)}";
 
                 Logs.PushDiagnostics.Write("chat.swipe", details);
@@ -430,7 +441,13 @@ namespace Unigram.Controls.Chats
             {
                 _peakLeft = 0;
                 _peakRight = 0;
+                _interacted = false;
             }
+        }
+
+        private static string FormatDelta(double delta)
+        {
+            return double.IsNaN(delta) ? "unknown" : ((int)delta).ToString();
         }
 
         private string DescribeChat(MessageViewModel message)
@@ -491,7 +508,36 @@ namespace Unigram.Controls.Chats
 
         public void InteractingStateEntered(InteractionTracker sender, InteractionTrackerInteractingStateEnteredArgs args)
         {
+            _interacted = true;
+            _interactListHeight = _parent.ActualHeight;
+            _interactItemTop = GetItemTop();
+        }
 
+        // Privacy-safe press context: keyboard visibility, pending reply and focused element type only.
+        private void CapturePressState()
+        {
+            try
+            {
+                _pressKeyboard = InputPane.GetForCurrentView().OccludedRect.Height > 0;
+                _pressReplyPending = _parent.ViewModel?.ComposerHeader?.ReplyToMessage != null;
+                _pressFocus = FocusManager.GetFocusedElement()?.GetType().Name ?? "none";
+            }
+            catch
+            {
+                _pressFocus = "unknown";
+            }
+        }
+
+        private double GetItemTop()
+        {
+            try
+            {
+                return TransformToVisual(_parent).TransformPoint(new Windows.Foundation.Point()).Y;
+            }
+            catch
+            {
+                return double.NaN;
+            }
         }
 
         public void RequestIgnored(InteractionTracker sender, InteractionTrackerRequestIgnoredArgs args)
