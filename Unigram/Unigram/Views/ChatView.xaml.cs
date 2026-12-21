@@ -3085,6 +3085,13 @@ namespace Unigram.Views
             _slideVisual.Size = e.NewSize.ToVector2();
         }
 
+        // The composition offsets/opacity alone don't reliably hide these when idle.
+        private void SetRecordingPanelsVisible(bool visible)
+        {
+            ElapsedPanelHost.Opacity = visible ? 1 : 0;
+            SlidePanelHost.Opacity = visible ? 1 : 0;
+        }
+
         private void PositionRecordingUI(bool isFormattingVisible)
         {
             if (SlidePanel.Parent is Border slidePanelBorder)
@@ -3108,6 +3115,7 @@ namespace Unigram.Views
             var slideWidth = (float)SlidePanel.ActualWidth;
             var elapsedWidth = (float)ElapsedPanel.ActualWidth;
 
+            SetRecordingPanelsVisible(true);
             _slideVisual.Opacity = 1;
 
             var batch = _compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -3366,6 +3374,7 @@ namespace Unigram.Views
 
                 ButtonCancelRecording.Visibility = Visibility.Collapsed;
                 ElapsedLabel.Text = "0:00,0";
+                SetRecordingPanelsVisible(btnVoiceMessage.IsRecording);
 
                 var point = _slideVisual.Offset;
                 point.X = _slideVisual.Size.X + 36;
