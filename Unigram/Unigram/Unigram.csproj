@@ -18,7 +18,7 @@
     <ProjectTypeGuids>{A5A43C5B-DE2A-4C0C-9213-0A381AF9435A};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <PackageCertificateKeyFile>
     </PackageCertificateKeyFile>
-    <AppxAutoIncrementPackageRevision>True</AppxAutoIncrementPackageRevision>
+    <AppxAutoIncrementPackageRevision>False</AppxAutoIncrementPackageRevision>
     <AppxSymbolPackageEnabled>True</AppxSymbolPackageEnabled>
     <AppxBundle>Always</AppxBundle>
     <!-- This experimental branch is modern-TDLib-only. Do not allow an
@@ -2939,8 +2939,8 @@
     <Error Condition="!Exists('$(ModernTdlibBuildManifest)')" Text="The modern TDLib build manifest was not found at $(ModernTdlibBuildManifest). Rebuild the pinned TDLib output with build\tdlib\Build-TdlibArm.ps1." />
     <Error Condition="!Exists('$(ModernUwpNumericsRuntimeRoot)\System.Numerics.Vectors.dll')" Text="The ARM UWP System.Numerics.Vectors runtime was not found at $(ModernUwpNumericsRuntimeRoot)." />
     <Error Condition="!Exists('$(ModernUwpNumericsRuntimeRoot)\System.Numerics.Vectors.WindowsRuntime.dll')" Text="The ARM UWP System.Numerics.Vectors.WindowsRuntime runtime was not found at $(ModernUwpNumericsRuntimeRoot)." />
-        <Error Condition="!Exists('$(UwpNumericsReferenceRoot)\System.Numerics.Vectors.dll') or !Exists('$(UwpNumericsReferenceRoot)\System.Numerics.Vectors.WindowsRuntime.dll')" Text="The UWP System.Numerics.Vectors reference pair for the Store upload was not found at $(UwpNumericsReferenceRoot)." />
-        <Exec  Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ModernTdlibVerifierScript)&quot; -OutputRoot &quot;$(ModernTdlibRoot)&quot; -ExpectedTdlibVersion &quot;1.8.66&quot; -ExpectedTdlibCommit &quot;022d60202e446ad1287b9fb68e687c8a0760788b&quot;" />
+    <Error Condition="!Exists('$(UwpNumericsReferenceRoot)\System.Numerics.Vectors.dll') or !Exists('$(UwpNumericsReferenceRoot)\System.Numerics.Vectors.WindowsRuntime.dll')" Text="The UWP System.Numerics.Vectors reference pair for the Store upload was not found at $(UwpNumericsReferenceRoot)." />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ModernTdlibVerifierScript)&quot; -OutputRoot &quot;$(ModernTdlibRoot)&quot; -ExpectedTdlibVersion &quot;1.8.66&quot; -ExpectedTdlibCommit &quot;022d60202e446ad1287b9fb68e687c8a0760788b&quot;" />
   </Target>
   <Target Name="StageModernZlib1" AfterTargets="ResolveAssemblyReferences" Condition="'$(UseModernTdlib)' == 'true'">
     <!-- RLottie.dll was built against zlib1.dll and imports inflate/inflateEnd/inflateInit2_ from
