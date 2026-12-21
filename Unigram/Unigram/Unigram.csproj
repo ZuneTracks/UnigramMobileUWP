@@ -55,9 +55,11 @@
     <ModernTdlibBuildManifest Condition="'$(ModernTdlibBuildManifest)' == ''">$(ModernTdlibRoot)\TdlibBuildManifest.txt</ModernTdlibBuildManifest>
     <ModernTdlibVerifierScript>$(MSBuildThisFileDirectory)..\..\build\tdlib\Verify-TdlibArm.ps1</ModernTdlibVerifierScript>
     <ModernTdlibBuildScript>$(MSBuildThisFileDirectory)..\..\build\tdlib\Build-TdlibArm.ps1</ModernTdlibBuildScript>
-    <!-- The modern TgCalls bridge remains opt-in until it has completed device
-         interoperability testing. The legacy ARM libtgvoip payload is always
-         retained for validated Windows 10 Mobile calls. -->
+    <!-- The modern TgCalls bridge is the shipped calls engine for every ARM
+         configuration (Release and Store alike); legacy libtgvoip cannot call
+         modern Telegram clients. The legacy ARM libtgvoip payload is still
+         retained. Pass /p:UseModernTgCalls=false to opt out. -->
+    <UseModernTgCalls Condition="'$(UseModernTgCalls)' == '' and '$(Platform)' == 'ARM'">true</UseModernTgCalls>
     <UseModernTgCalls Condition="'$(UseModernTgCalls)' == ''">false</UseModernTgCalls>
     <ModernTgCallsBridgeRoot Condition="'$(ModernTgCallsBridgeRoot)' == ''">$(ModernTdlibWorkRoot)\bridge-probe</ModernTgCallsBridgeRoot>
     <!-- Set to true with ModernTgCallsBridgeRoot pointing at an extracted
@@ -2907,6 +2909,10 @@
     <LangVersion>7.3</LangVersion>
     <ErrorReport>prompt</ErrorReport>
     <Prefer32Bit>true</Prefer32Bit>
+  </PropertyGroup>
+  <!-- Store|ARM replaces DefineConstants above, after the shared MODERN_TGCALLS append. -->
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Store|ARM' and '$(UseModernTgCalls)' == 'true'">
+    <DefineConstants>$(DefineConstants);MODERN_TGCALLS</DefineConstants>
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <Target Name="EnsureModernTdlib" BeforeTargets="ValidateModernTdlib" Inputs="$(ModernTdlibBuildScript);$(MSBuildThisFileDirectory)..\..\build\tdlib\vcpkg.json;@(ModernTdlibBuildInput)" Outputs="$(ModernTdlibBuildManifest)" Condition="'$(UseModernTdlib)' == 'true'">
